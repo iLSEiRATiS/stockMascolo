@@ -1,0 +1,159 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// --- MODELOS ---
+
+enum CondicionIva {
+  RESPONSABLE_INSCRIPTO
+  MONOTRIBUTO
+  CONSUMIDOR_FINAL
+  EXENTO
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  username  String   @unique
+  password  String   
+  nombre    String
+  role      String   @default("USER")
+  createdAt DateTime @default(now())
+}
+
+model Client {
+  id                      Int          @id @default(autoincrement())
+  razon_social            String
+  cuit                    String       @unique
+  direccion               String?
+  condicion_iva           CondicionIva @default(RESPONSABLE_INSCRIPTO)
+  telefono                String?
+  email                   String?
+  
+  // Saldos profesionales
+  saldo_fiscal            Decimal      @default(0) 
+  saldo_interno           Decimal      @default(0) 
+  saldo_total             Decimal      @default(0) 
+
+  // Configuración logística
+  porcentaje_fiscal       Int          @default(100) 
+  
+  sales                   Sale[]
+  payments                Payment[]
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+}
+
+model Product {
+  id             Int             @id @default(autoincrement())
+  nombre         String
+  presentacion   String?
+  peso_kg        Decimal         @default(1)
+  
+  // Costos y Precios
+  costo_usd      Decimal         @default(0)
+  precio_usd     Decimal         @default(0)
+  iva_tasa       Decimal         @default(21)
+  
+  // Inventario
+  stock_actual   Int             @default(0)
+  stock_minimo   Int             @default(5)
+  
+  batches        Batch[]
+  movements      StockMovement[]
+  saleItems      SaleItem[]
+  
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model Batch {
+  id                Int       @id @default(autoincrement())
+  product           Product   @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  product_id        Int
+  nro_lote          String
+  cantidad_bultos   Int
+  fecha_vencimiento DateTime?
+  ubicacion         String?
+  estado            String    @default("ACTIVO") // ACTIVO, RETENIDO, AGOTADO
+  
+  saleItems         SaleItem[]
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model Sale {
+  id                     Int           @id @default(autoincrement())
+  client                 Client        @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  client_id              Int
+  
+  // Datos de Facturación (Espejo)
+  tipo_comprobante       String?       
+  nro_comprobante        String?       @unique
+  
+  total_ars              Decimal
+  total_usd              Decimal       @default(0)
+  cotizacion_dolar       Decimal
+  
+  // Agregados para el facturador
+  subtotal_base_ars      Decimal       @default(0)
+  iva_total_ars          Decimal       @default(0)
+  status                 String        @default("PENDIENTE") // PENDIENTE, EXPORTADO
+  tipo_cuenta            String        @default("INTERNAL")
+  
+  es_oficial             Boolean       @default(false)
+  estado_pago            String        @default("PENDIENTE") // PENDIENTE, PARCIAL, PAGADO
+  
+  items                  SaleItem[]
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+}
+
+model SaleItem {
+  id                  Int     @id @default(autoincrement())
+  sale                Sale    @relation(fields: [sale_id], references: [id], onDelete: Cascade)
+  sale_id             Int
+  product             Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  product_id          Int
+  batch               Batch?  @relation(fields: [batch_id], references: [id], onDelete: SetNull)
+  batch_id            Int?
+  
+  cantidad            Int     
+  precio_unitario_ars Decimal 
+  precio_unitario_usd Decimal  
+  iva_tasa            Decimal   
+}
+
+model Payment {
+  id          Int          @id @default(autoincrement())
+  client      Client       @relation(fields: [client_id], references: [id], onDelete: Cascade)
+  client_id   Int
+  fecha       DateTime     @default(now())
+  
+  tipo_cuenta String       @default("INTERNAL")
+  monto_ars   Decimal    
+  metodo_pago String       @default("TRANSFERENCIA")
+  referencia  String?    
+  
+  createdAt   DateTime     @default(now())
+}
+
+model StockMovement {
+  id         Int          @id @default(autoincrement())
+  product    Product      @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  product_id Int
+  cantidad   Int          
+  tipo       String       
+  motivo     String?      
+  referencia_id Int?      
+  createdAt  DateTime     @default(now())
+}
+
+model Settings {
+  id                      Int      @id @default(1)
+  cotizacion_dolar_oficial Decimal  
+  updatedAt               DateTime @updatedAt
+}
